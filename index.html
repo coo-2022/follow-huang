@@ -3,332 +3,316 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Social Galaxy | WeChat Visualization</title>
+    <title>Social Time Machine | WeChat Visualization</title>
     
     <script src="https://cdn.staticfile.net/d3/7.8.5/d3.min.js"></script>
     <script src="https://cdn.staticfile.net/three.js/0.160.0/three.min.js"></script>
     <script src="https://unpkg.com/3d-force-graph"></script>
+
     <style>
-        body { margin: 0; padding: 0; overflow: hidden; background-color: #000000; font-family: "Segoe UI", sans-serif; }
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #000000; font-family: "Segoe UI", sans-serif; user-select: none; }
         
-        /* UI 覆盖层 */
+        /* UI 层 */
         #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
 
-        /* 左侧分析面板 */
-        #profile-card {
-            position: absolute; top: 20px; left: 20px; width: 320px;
-            background: rgba(15, 15, 20, 0.85); border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-            border-radius: 16px; padding: 24px;
-            color: #fff; transform: translateX(-120%); transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-            pointer-events: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        /* 底部时光轴控制区 */
+        #timeline-container {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            width: 80%; max-width: 800px;
+            background: rgba(20, 20, 30, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 20px 40px;
+            border-radius: 50px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            pointer-events: auto;
+            display: flex; flex-direction: column; align-items: center;
             z-index: 10;
         }
-        #profile-card.active { transform: translateX(0); }
 
-        .card-header { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; }
-        .card-avatar { width: 60px; height: 60px; border-radius: 50%; background: #333; border: 2px solid #fff; object-fit: cover; }
-        .card-name { font-size: 22px; font-weight: 700; margin: 0; }
-        .card-tag { font-size: 12px; background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 10px; color: #aaa; }
-
-        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
-        .stat-item { background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px; text-align: center; }
-        .stat-val { font-size: 18px; font-weight: 700; display: block; }
-        .stat-label { font-size: 11px; color: #888; text-transform: uppercase; }
-
-        .keywords-box { margin-top: 10px; }
-        .kw-title { font-size: 12px; color: #666; margin-bottom: 8px; display: block; }
-        .kw-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
-        .kw-tag { font-size: 12px; padding: 4px 10px; border-radius: 4px; background: rgba(66, 153, 225, 0.2); color: #90cdf4; }
-        
-        /* 右上角图例 */
-        #legend { position: absolute; bottom: 30px; right: 30px; text-align: right; pointer-events: auto; z-index: 10; }
-        .legend-item { color: rgba(255,255,255,0.6); font-size: 12px; margin-bottom: 5px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-        .dot { width: 8px; height: 8px; border-radius: 50%; }
-
-        /* 加载字 */
-        #loading {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            color: #00ffff; letter-spacing: 2px; font-size: 16px; font-weight: bold;
-            text-shadow: 0 0 10px #00ffff; pointer-events: none; z-index: 20;
-            animation: pulse 1.5s infinite;
+        #year-display {
+            font-size: 48px; font-weight: 800; color: #fff;
+            text-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 10px;
         }
-        @keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
+        
+        /* 滑块样式 */
+        input[type=range] {
+            -webkit-appearance: none; width: 100%; background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%;
+            background: #fff; box-shadow: 0 0 15px #fff; cursor: pointer; margin-top: -10px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer;
+            background: linear-gradient(90deg, #555, #00ffff, #555); border-radius: 2px;
+        }
+
+        /* 左侧信息板 */
+        #info-panel {
+            position: absolute; top: 20px; left: 20px;
+            color: rgba(255,255,255,0.8); font-size: 14px;
+            pointer-events: none;
+        }
+        .highlight { color: #00ffff; font-weight: bold; }
+
+        /* 加载动画 */
+        #loader {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; display: flex; justify-content: center; align-items: center;
+            flex-direction: column; z-index: 999; transition: opacity 0.5s;
+        }
+        .loader-text { color: #00ffff; letter-spacing: 4px; margin-top: 20px; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+
     </style>
 </head>
 <body>
 
-    <div id="loading">INITIALIZING GALAXY...</div>
-    
+    <div id="loader">
+        <div style="width: 50px; height: 50px; border: 3px solid #333; border-top: 3px solid #00ffff; border-radius: 50%; animation: spin 1s infinite linear;"></div>
+        <div class="loader-text">LOADING MEMORIES...</div>
+    </div>
+
     <div id="3d-graph"></div>
 
     <div id="ui-layer">
-        <div id="profile-card">
-            <div class="card-header">
-                <img id="p-avatar" class="card-avatar" src="">
-                <div>
-                    <h2 id="p-name" class="card-name">Unknown</h2>
-                    <span id="p-type" class="card-tag">Connection</span>
-                </div>
-            </div>
-            
-            <div class="stat-grid">
-                <div class="stat-item">
-                    <span id="p-msgs" class="stat-val" style="color: #63b3ed;">0</span>
-                    <span class="stat-label">Messages</span>
-                </div>
-                <div class="stat-item">
-                    <span id="p-days" class="stat-val" style="color: #f687b3;">0</span>
-                    <span class="stat-label">Days Since</span>
-                </div>
-                <div class="stat-item">
-                    <span id="p-first" class="stat-val">2018</span>
-                    <span class="stat-label">Met In</span>
-                </div>
-                <div class="stat-item">
-                    <span id="p-rank" class="stat-val">#99</span>
-                    <span class="stat-label">Intimacy</span>
-                </div>
-            </div>
-
-            <div class="keywords-box">
-                <span class="kw-title">TOPIC CLOUD</span>
-                <div id="p-keywords" class="kw-cloud">
-                    </div>
-            </div>
-            
-            <div style="margin-top: 20px; font-size: 12px; color: #555; font-style: italic;">
-                " <span id="p-quote">Sometimes data speaks louder than memory.</span> "
-            </div>
+        <div id="info-panel">
+            CURRENT MODE: <span class="highlight">TIME TRAVEL</span><br>
+            ACTIVE NODES: <span id="active-count" class="highlight">0</span>
         </div>
 
-        <div id="legend">
-            <div class="legend-item">Core (Lover/Bestie) <span class="dot" style="background: #ff0055; box-shadow: 0 0 10px #ff0055;"></span></div>
-            <div class="legend-item">Close Friends <span class="dot" style="background: #ffaa00; box-shadow: 0 0 10px #ffaa00;"></span></div>
-            <div class="legend-item">Work/Colleagues <span class="dot" style="background: #00ccff; box-shadow: 0 0 10px #00ccff;"></span></div>
-            <div class="legend-item">Acquaintances <span class="dot" style="background: #aaaaaa;"></span></div>
+        <div id="timeline-container">
+            <div id="year-display">2024</div>
+            <input type="range" id="year-slider" min="2015" max="2025" step="1" value="2024">
+            <div style="width: 100%; display: flex; justify-content: space-between; margin-top: 10px; color: #666; font-size: 12px;">
+                <span>2015</span><span>2020</span><span>2025</span>
+            </div>
         </div>
     </div>
 
     <script>
-        // --- 1. 模拟数据生成器 ---
-        const ME = { id: "ME", name: "ME", type: "star", val: 80 };
+        // --- 1. 数据生成 (带时间维度的历史数据) ---
         
-        const KEYWORDS = {
-            lover: ["晚安", "想你", "吃了吗", "笨蛋", "抱抱", "周末", "电影"],
-            work: ["收到", "好的", "方案", "排期", "辛苦", "老板", "报销", "PPT"],
-            friend: ["哈哈哈", "牛逼", "喝酒", "开黑", "傻逼", "出来", "借钱"],
-            normal: ["你好", "点赞", "谢谢", "麻烦", "快递"]
-        };
+        const START_YEAR = 2015;
+        const END_YEAR = 2025;
+        const ME_ID = 'ME';
 
-        function genNodes(count) {
-            const nodes = [ME];
+        // 缓存贴图，避免重复加载
+        const textureLoader = new THREE.TextureLoader();
+        const avatarCache = {};
+
+        function genTemporalData(count) {
+            const nodes = [];
             const links = [];
-            
+
+            // 添加"我"
+            nodes.push({ id: ME_ID, name: "ME", type: "star", history: {} });
+
+            // 生成朋友们
             for (let i = 0; i < count; i++) {
-                let type;
-                let msgCount;
-                let daysSinceContact;
-
-                const rand = Math.random();
-                if (rand > 0.98) { // 2% 伴侣/核心
-                    type = 'lover';
-                    msgCount = 20000 + Math.random() * 50000;
-                    daysSinceContact = Math.random() * 2;
-                } else if (rand > 0.85) { // 13% 密友
-                    type = 'friend';
-                    msgCount = 5000 + Math.random() * 10000;
-                    daysSinceContact = Math.random() * 30;
-                } else if (rand > 0.70) { // 15% 同事
-                    type = 'work';
-                    msgCount = 1000 + Math.random() * 5000;
-                    daysSinceContact = Math.random() * 7;
-                } else { // 70% 路人
-                    type = 'normal';
-                    msgCount = 10 + Math.random() * 500;
-                    daysSinceContact = 30 + Math.random() * 1000;
-                }
-
                 const id = `user_${i}`;
+                const firstMetYear = START_YEAR + Math.floor(Math.random() * (END_YEAR - START_YEAR));
                 
-                nodes.push({
+                // 生成头像URL (使用 DiceBear)
+                const avatarUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${id}&backgroundColor=b6e3f4`;
+
+                const node = {
                     id: id,
-                    name: `Contact ${i}`,
-                    type: type,
-                    val: Math.max(Math.log(msgCount) * 3, 2), // 球体大小
-                    msgCount: Math.floor(msgCount),
-                    daysSince: Math.floor(daysSinceContact),
-                    firstMet: 2015 + Math.floor(Math.random() * 10),
-                    avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${id}&backgroundColor=transparent`,
-                    keywords: getRandomKeywords(type)
-                });
+                    name: `Friend ${i}`,
+                    avatar: avatarUrl,
+                    firstMet: firstMetYear,
+                    history: {} // 关键：存储每一年的状态
+                };
 
-                // 关键：设置连线距离
-                // 这里的 distance 只是数据属性，后面会在 d3Force 中用到
-                let dist = 100;
-                if(type === 'lover') dist = 50;
-                else if(type === 'friend') dist = 120;
-                else if(type === 'work') dist = 200;
-                else dist = 400 + Math.random() * 300;
+                // 生成每年的状态
+                let currentIntimacy = 0; // 亲密度
+                let currentType = 'stranger';
 
-                links.push({
-                    source: "ME",
-                    target: id,
-                    distanceVal: dist
-                });
+                for (let y = START_YEAR; y <= END_YEAR; y++) {
+                    // 还没认识
+                    if (y < firstMetYear) {
+                        node.history[y] = { active: false, val: 0, distance: 1000 };
+                        continue;
+                    }
+
+                    // 刚认识
+                    if (y === firstMetYear) {
+                        currentIntimacy = 10 + Math.random() * 20;
+                        currentType = 'acquaintance';
+                    } else {
+                        // 随时间演变逻辑
+                        const change = (Math.random() - 0.4) * 20; // 略微倾向于疏远(-0.4)
+                        currentIntimacy = Math.max(0, Math.min(100, currentIntimacy + change));
+                    }
+
+                    // 决定当年类型
+                    let dist = 0;
+                    let size = 0;
+
+                    if (currentIntimacy > 90) { // 核心
+                        dist = 60; size = 15;
+                    } else if (currentIntimacy > 60) { // 密友
+                        dist = 120; size = 10;
+                    } else if (currentIntimacy > 30) { // 普通
+                        dist = 250; size = 5;
+                    } else { // 边缘/疏远
+                        dist = 500; size = 2;
+                    }
+
+                    // 加上一点随机扰动，让每一年的位置不一样
+                    dist += (Math.random() - 0.5) * 20;
+
+                    node.history[y] = {
+                        active: true,
+                        val: size,
+                        distance: dist,
+                        intimacy: currentIntimacy
+                    };
+                }
+                nodes.push(node);
+                
+                // 预先建立连接对象 (距离会在 render 时动态修改)
+                links.push({ source: ME_ID, target: id });
             }
             return { nodes, links };
         }
 
-        function getRandomKeywords(type) {
-            const pool = KEYWORDS[type];
-            return pool.sort(() => 0.5 - Math.random()).slice(0, 3 + Math.floor(Math.random()*3));
-        }
+        const gData = genTemporalData(100); // 生成100个好友
+        let currentYear = 2024;
 
-        const gData = genNodes(150);
+        // --- 2. 3D 场景初始化 ---
 
-        // --- 2. 3D 图谱初始化 ---
-        
-        // 确保 THREE 对象存在 (防止加载竞态)
-        const initGraph = () => {
-            if (typeof ForceGraph3D === 'undefined' || typeof THREE === 'undefined') {
-                setTimeout(initGraph, 100);
-                return;
-            }
-
-            const Graph = ForceGraph3D()
-                (document.getElementById('3d-graph'))
-                .graphData(gData)
-                .backgroundColor('#000000')
-                .showNavInfo(false)
-                
-                // 自定义节点渲染
-                .nodeThreeObject(node => {
-                    if (node.id === 'ME') {
-                        // "我" 是发光恒星
-                        const geometry = new THREE.SphereGeometry(node.val, 32, 32);
-                        const material = new THREE.MeshStandardMaterial({ 
-                            color: 0xffffff, 
-                            emissive: 0xffffff,
-                            emissiveIntensity: 1.5,
-                            roughness: 0.4
-                        });
-                        const mesh = new THREE.Mesh(geometry, material);
-                        const light = new THREE.PointLight(0xffffff, 2, 300);
-                        mesh.add(light);
-                        return mesh;
-                    } else {
-                        // 朋友是行星
-                        const color = getColor(node.type);
-                        const geometry = new THREE.SphereGeometry(node.val, 16, 16);
-                        // 使用 Lambert 材质以获得更好的性能和光照感
-                        const material = new THREE.MeshLambertMaterial({ 
-                            color: color, 
-                            transparent: true, 
-                            opacity: 0.9
-                        });
-                        return new THREE.Mesh(geometry, material);
+        const Graph = ForceGraph3D()
+            (document.getElementById('3d-graph'))
+            .graphData(gData)
+            .backgroundColor('#000000')
+            .showNavInfo(false)
+            
+            // 自定义节点对象
+            .nodeThreeObject(node => {
+                if (node.id === ME_ID) {
+                    // "我" 是发光的恒星
+                    const geometry = new THREE.SphereGeometry(10, 32, 32);
+                    const material = new THREE.MeshStandardMaterial({ 
+                        color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 2 
+                    });
+                    const mesh = new THREE.Mesh(geometry, material);
+                    const light = new THREE.PointLight(0xffffff, 3, 500);
+                    mesh.add(light);
+                    return mesh;
+                } else {
+                    // 朋友是圆形头像 Sprite
+                    // 使用 Sprite 可以始终面向相机，且性能较好
+                    if (!avatarCache[node.id]) {
+                        const map = textureLoader.load(node.avatar);
+                        const material = new THREE.SpriteMaterial({ map: map });
+                        const sprite = new THREE.Sprite(material);
+                        avatarCache[node.id] = sprite;
+                        return sprite;
                     }
-                })
+                    return avatarCache[node.id].clone();
+                }
+            })
+            // 连线逻辑
+            .linkColor(() => '#ffffff')
+            .linkWidth(0.2)
+            .linkOpacity(0.1)
+            // 物理引擎：核心逻辑
+            .d3Force('link', d3.forceLink().id(d => d.id).distance(link => {
+                const targetNode = gData.nodes.find(n => n.id === link.target.id);
+                if (!targetNode || !targetNode.history) return 500;
                 
-                // 连线样式
-                .linkColor(() => '#ffffff')
-                .linkWidth(0.5)
-                .linkOpacity(0.1) // 淡淡的连线，不抢戏
-                
-                // 物理力场设置 (模拟轨道)
-                .d3Force('link', d3.forceLink().id(d => d.id).distance(d => d.distanceVal))
-                .d3Force('charge', d3.forceManyBody().strength(-120)) // 斥力，防止粘连
+                // 获取该节点在当前年份的状态
+                const state = targetNode.history[currentYear];
+                // 如果当年不活跃（未认识），扔到极远处
+                return state && state.active ? state.distance : 2000; 
+            }))
+            .d3Force('charge', d3.forceManyBody().strength(-50)); // 斥力
 
-                // 交互事件
-                .onNodeClick(node => {
-                    if(node.id === 'ME') return;
+        // --- 3. 核心：时间更新逻辑 ---
 
-                    // 1. 运镜
-                    const distRatio = 1 + 60/Math.hypot(node.x, node.y, node.z);
-                    Graph.cameraPosition(
-                        { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }, 
-                        node, 
-                        2000
-                    );
+        function updateYear(year) {
+            currentYear = parseInt(year);
+            document.getElementById('year-display').innerText = currentYear;
 
-                    // 2. 显示信息
-                    showProfile(node);
-                })
-                .onBackgroundClick(() => {
-                    document.getElementById('profile-card').classList.remove('active');
-                });
-                
-            // 添加星空背景
-            const scene = Graph.scene();
-            const starsGeometry = new THREE.BufferGeometry();
-            const starsCount = 1500;
-            const posArray = new Float32Array(starsCount * 3);
-            for(let i = 0; i < starsCount * 3; i++) {
-                posArray[i] = (Math.random() - 0.5) * 3000; 
-            }
-            starsGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
-            const starsMaterial = new THREE.PointsMaterial({size: 2, color: 0x888888, transparent:true, opacity:0.8});
-            const starMesh = new THREE.Points(starsGeometry, starsMaterial);
-            scene.add(starMesh);
+            let activeCount = 0;
 
-            // 移除Loading
-            document.getElementById('loading').style.display = 'none';
-            
-            // 缓慢旋转星空动画
-            function animate() {
-                starMesh.rotation.y += 0.0003;
-                requestAnimationFrame(animate);
-            }
-            animate();
-        };
+            // 更新每个节点的状态
+            gData.nodes.forEach(node => {
+                if (node.id === ME_ID) return;
 
-        // 启动
-        initGraph();
+                const state = node.history[currentYear];
+                const obj = node.__threeObj; // 获取 ThreeJS 对象
 
-        // --- 3. 辅助函数 ---
+                if (state && state.active && obj) {
+                    // 1. 显隐控制：如果在视野内，显示
+                    obj.visible = true;
+                    
+                    // 2. 大小缩放：根据当年亲密度/消息量
+                    // Sprite 的缩放通过 scale.set(x, y, z)
+                    const targetScale = state.val; 
+                    // 简单的线性插值动画 (手动简易版)
+                    obj.scale.set(targetScale, targetScale, 1);
 
-        function getColor(type) {
-            switch(type) {
-                case 'lover': return 0xff0055; // 粉红
-                case 'friend': return 0xffaa00; // 橙色
-                case 'work': return 0x00ccff; // 青蓝
-                default: return 0x555555; // 灰色
-            }
-        }
-
-        function showProfile(node) {
-            const card = document.getElementById('profile-card');
-            const colorHex = '#' + new THREE.Color(getColor(node.type)).getHexString();
-
-            document.getElementById('p-avatar').src = node.avatar;
-            document.getElementById('p-name').innerText = node.name;
-            
-            const typeLabel = document.getElementById('p-type');
-            typeLabel.innerText = node.type.toUpperCase();
-            typeLabel.style.color = colorHex;
-            typeLabel.style.borderColor = colorHex;
-            
-            document.getElementById('p-msgs').innerText = node.msgCount.toLocaleString();
-            document.getElementById('p-days').innerText = node.daysSince;
-            document.getElementById('p-first').innerText = node.firstMet;
-            
-            const kwContainer = document.getElementById('p-keywords');
-            kwContainer.innerHTML = '';
-            node.keywords.forEach(kw => {
-                const span = document.createElement('span');
-                span.className = 'kw-tag';
-                span.innerText = kw;
-                span.style.backgroundColor = colorHex + '22'; 
-                span.style.color = colorHex;
-                kwContainer.appendChild(span);
+                    activeCount++;
+                } else if (obj) {
+                    // 未认识或已断联，隐藏
+                    obj.visible = false;
+                }
             });
 
-            const quotes = ["Remember that night?", "Let's catch up soon.", "Can you send the file?", "Hahahahaha", "[Sticker Sent]"];
-            document.getElementById('p-quote').innerText = quotes[Math.floor(Math.random() * quotes.length)];
+            document.getElementById('active-count').innerText = activeCount;
 
-            card.classList.add('active');
+            // 关键：唤醒物理引擎，让节点根据新的 link distance 移动
+            Graph.d3ReheatSimulation();
         }
+
+        // --- 4. 事件监听 ---
+
+        // 滑块拖动事件
+        const slider = document.getElementById('year-slider');
+        slider.addEventListener('input', (e) => {
+            updateYear(e.target.value);
+        });
+
+        // 初始化
+        // 等待贴图加载一点点时间，然后移除 Loading
+        setTimeout(() => {
+            document.getElementById('loader').style.opacity = 0;
+            setTimeout(() => document.getElementById('loader').remove(), 500);
+            updateYear(2024); // 默认显示 2024
+        }, 2000);
+
+        // 添加星空背景
+        const scene = Graph.scene();
+        const starsGeo = new THREE.BufferGeometry();
+        const starsCnt = 2000;
+        const posArr = new Float32Array(starsCnt * 3);
+        for(let i=0; i<starsCnt*3; i++) posArr[i] = (Math.random()-0.5)*3000;
+        starsGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        const starsMat = new THREE.PointsMaterial({size:2, color:0xaaaaaa, transparent:true, opacity:0.6});
+        const starsMesh = new THREE.Points(starsGeo, starsMat);
+        scene.add(starsMesh);
+
+        function animate() {
+            starsMesh.rotation.y += 0.0002;
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // 交互优化：点击节点聚焦
+        Graph.onNodeClick(node => {
+            const dist = 80;
+            const distRatio = 1 + dist/Math.hypot(node.x, node.y, node.z);
+            Graph.cameraPosition(
+                { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }, 
+                node, 
+                1500
+            );
+        });
+
     </script>
 </body>
 </html>
