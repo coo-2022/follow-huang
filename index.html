@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tech Intel | KOL Monitor</title>
+    <style>
+        /* --- 基础变量与重置 --- */
+        :root {
+            --bg-core: #09090b;
+            --bg-panel: #121214;
+            --bg-item: #1c1c1f;
+            --border: rgba(255, 255, 255, 0.06);
+            --accent: #6366f1; /* Indigo */
+            --accent-hover: #4f46e5;
+            --text-main: #e4e4e7;
+            --text-muted: #71717a;
+            --font-mono: "JetBrains Mono", Consolas, monospace;
+            --font-sans: system-ui, -apple-system, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg-core);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* 网格背景纹理 */
+            background-image: radial-gradient(#27272a 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        /* --- 主容器 (Grid 布局) --- */
+        .container {
+            width: 95%;
+            max-width: 1400px;
+            height: 90vh;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            display: grid;
+            grid-template-columns: 280px 1fr; /* 左侧固定，右侧自适应 */
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        /* --- 左侧栏: KOL 列表 --- */
+        .sidebar {
+            border-right: 1px solid var(--border);
+            background: rgba(0,0,0,0.2);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-muted);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .kol-list {
+            overflow-y: auto;
+            flex: 1;
+            padding: 10px;
+        }
+
+        .kol-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            margin-bottom: 4px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .kol-item:hover {
+            background: rgba(255,255,255,0.03);
+        }
+
+        .kol-item.active {
+            background: rgba(99, 102, 241, 0.1);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        .kol-item.active .kol-name {
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .avatar {
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            background: #333;
+            object-fit: cover;
+            border: 2px solid #27272a;
+        }
+
+        .kol-info { display: flex; flex-direction: column; }
+        .kol-name { font-size: 14px; color: #d4d4d8; }
+        .kol-title { font-size: 11px; color: var(--text-muted); }
+
+        /* --- 右侧栏: 详情内容 --- */
+        .content-area {
+            padding: 30px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* 通用板块样式 */
+        .section-block {
+            background: var(--bg-item);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            position: relative;
+        }
+        
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .section-title {
+            font-family: var(--font-mono);
+            font-size: 13px;
+            color: var(--accent);
+            font-weight: bold;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .section-title::before {
+            content: ''; display: block; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 8px var(--accent);
+        }
+
+        /* 1. Paper 列表样式 */
+        .paper-list { display: flex; flex-direction: column; gap: 10px; }
+        .paper-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 12px;
+            background: rgba(255,255,255,0.02);
+            border-radius: 6px;
+            border-left: 3px solid transparent;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .paper-item:hover {
+            background: rgba(255,255,255,0.04);
+            border-left-color: var(--accent);
+        }
+        .paper-title { font-size: 14px; font-weight: 500; margin-bottom: 4px; color: #eee; }
+        .paper-meta { font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); display: flex; gap: 10px; }
+        .tag-arxiv { color: #f59e0b; background: rgba(245, 158, 11, 0.1); padding: 2px 6px; border-radius: 4px; }
+
+        /* 2. 技术领域样式 (Tag + Progress) */
+        .domain-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; }
+        .domain-card {
+            background: rgba(0,0,0,0.2);
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .domain-name { font-size: 13px; color: #ddd; margin-bottom: 8px; display: flex; justify-content: space-between; }
+        .progress-bg { height: 4px; background: #333; border-radius: 2px; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--accent); width: 0; transition: width 1s ease; }
+
+        /* 3. 关注的人样式 */
+        .following-list { display: flex; flex-wrap: wrap; gap: 12px; }
+        .person-chip {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 16px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            transition: 0.2s;
+            cursor: pointer;
+        }
+        .person-chip:hover { border-color: var(--text-muted); transform: translateY(-1px); }
+        .mini-avatar { width: 24px; height: 24px; border-radius: 50%; background: #444; }
+        .person-name { font-size: 13px; color: #ccc; }
+
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <aside class="sidebar">
+        <div class="sidebar-header">Target List (4)</div>
+        <div class="kol-list" id="kol-list-container">
+            </div>
+    </aside>
+
+    <main class="content-area" id="main-content">
+        </main>
+</div>
+
+<script>
+    // --- 模拟数据源 ---
+    const database = [
+        {
+            id: 1,
+            name: "Jensen (老黄)",
+            title: "CEO @ NVIDIA",
+            avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Jensen&style=circle",
+            papers: [
+                { title: "FP8 Formats for Deep Learning", meta: "arXiv:2209.xxxxx · Oct 2024", tags: ["Hardware", "Quantization"] },
+                { title: "Blackwell GPU Architecture Whitepaper", meta: "NVIDIA Tech Blog · 2 days ago", tags: ["Arch"] },
+                { title: "Generative AI for Industrial Digital Twins", meta: "SIGGRAPH 2025", tags: ["Omniverse"] }
+            ],
+            domains: [
+                { name: "GPU Architecture", score: 98 },
+                { name: "CUDA Ecosystem", score: 95 },
+                { name: "AI Factories", score: 85 }
+            ],
+            following: ["Ilya Sutskever", "Demis Hassabis", "Yann LeCun", "Mark Zuckerberg"]
+        },
+        {
+            id: 2,
+            name: "Yann (老严)",
+            title: "Chief AI Scientist @ Meta",
+            avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Yann&style=circle",
+            papers: [
+                { title: "V-JEPA: Video Joint Embedding Predictive Architecture", meta: "arXiv:2404.xxxxx", tags: ["Self-Supervised"] },
+                { title: "Objective-Driven AI Systems", meta: "OpenReview", tags: ["Planning"] },
+                { title: "Why LLMs are not the path to AGI", meta: "Opinion Piece", tags: ["Debate"] }
+            ],
+            domains: [
+                { name: "Energy Based Models", score: 95 },
+                { name: "Self-Supervised Learning", score: 90 },
+                { name: "World Models", score: 88 }
+            ],
+            following: ["Geoffrey Hinton", "Yoshua Bengio", "Lex Fridman"]
+        },
+        {
+            id: 3,
+            name: "Andrej (夏 Core)",
+            title: "Founder @ Eureka",
+            avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Andrej&style=circle",
+            papers: [
+                { title: "LLM.c: LLM training in pure C", meta: "GitHub Release", tags: ["Systems"] },
+                { title: "Visualizing the Transformer Attention", meta: "Blog Post", tags: ["Edu"] },
+                { title: "State of GPT-5 Training", meta: "Tweet Thread", tags: ["Insights"] }
+            ],
+            domains: [
+                { name: "LLM Internals", score: 99 },
+                { name: "Computer Vision", score: 92 },
+                { name: "Education", score: 95 }
+            ],
+            following: ["Sam Altman", "Greg Brockman", "George Hotz"]
+        },
+        {
+            id: 4,
+            name: "Jeff (总工)",
+            title: "Principal Dean @ Google",
+            avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Jeff&style=circle",
+            papers: [
+                { title: "Gemini 1.5 Pro Technical Report", meta: "Google DeepMind", tags: ["MoE"] },
+                { title: "Pathways: Asynchronous Distributed Dataflow", meta: "SysML", tags: ["Distributed Sys"] },
+                { title: "Ring Attention with Blockwise Transformers", meta: "arXiv", tags: ["Context"] }
+            ],
+            domains: [
+                { name: "Distributed Systems", score: 99 },
+                { name: "TPU Optimization", score: 90 },
+                { name: "Sparse Models", score: 85 }
+            ],
+            following: ["Sundar Pichai", "Demis Hassabis"]
+        }
+    ];
+
+    // --- 渲染逻辑 ---
+    const listContainer = document.getElementById('kol-list-container');
+    const contentContainer = document.getElementById('main-content');
+
+    function renderSidebar() {
+        listContainer.innerHTML = '';
+        database.forEach((kol, index) => {
+            const item = document.createElement('div');
+            item.className = `kol-item ${index === 0 ? 'active' : ''}`; // 默认选中第一个
+            item.onclick = () => switchKOL(index);
+            item.innerHTML = `
+                <img src="${kol.avatar}" class="avatar">
+                <div class="kol-info">
+                    <span class="kol-name">${kol.name}</span>
+                    <span class="kol-title">${kol.title}</span>
+                </div>
+            `;
+            listContainer.appendChild(item);
+        });
+    }
+
+    function renderContent(index) {
+        const data = database[index];
+        
+        // 1. 生成 Paper HTML
+        let papersHtml = data.papers.map(p => `
+            <div class="paper-item">
+                <div>
+                    <div class="paper-title">${p.title}</div>
+                    <div class="paper-meta">
+                        <span class="tag-arxiv">${p.tags[0]}</span>
+                        <span>${p.meta}</span>
+                    </div>
+                </div>
+                <div style="color:#555;">↗</div>
+            </div>
+        `).join('');
+
+        // 2. 生成 Domain HTML
+        let domainsHtml = data.domains.map(d => `
+            <div class="domain-card">
+                <div class="domain-name">
+                    <span>${d.name}</span>
+                    <span style="color:var(--accent)">${d.score}%</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-bar" style="width:${d.score}%"></div>
+                </div>
+            </div>
+        `).join('');
+
+        // 3. 生成 Following HTML
+        let followingHtml = data.following.map(f => `
+            <div class="person-chip">
+                <div class="mini-avatar"></div>
+                <span class="person-name">${f}</span>
+            </div>
+        `).join('');
+
+        // 组合主界面
+        contentContainer.innerHTML = `
+            <div class="section-header" style="border:none; margin-bottom:0;">
+                <div style="display:flex; align-items:center; gap:15px;">
+                    <img src="${data.avatar}" style="width:60px; height:60px; border-radius:50%; border:2px solid #fff;">
+                    <div>
+                        <h1 style="font-size:24px; margin-bottom:4px;">${data.name}</h1>
+                        <p style="color:var(--text-muted); font-size:14px;">${data.title}</p>
+                    </div>
+                </div>
+                <button style="background:var(--accent); color:#fff; border:none; padding:8px 20px; border-radius:6px; cursor:pointer;">View Profile</button>
+            </div>
+
+            <div class="section-block">
+                <div class="section-header">
+                    <span class="section-title">Recent Papers & Insights</span>
+                    <span style="font-size:12px; color:var(--text-muted);">Last 30 Days</span>
+                </div>
+                <div class="paper-list">
+                    ${papersHtml}
+                </div>
+            </div>
+
+            <div class="section-block">
+                <div class="section-header">
+                    <span class="section-title">Technical Domains</span>
+                </div>
+                <div class="domain-grid">
+                    ${domainsHtml}
+                </div>
+            </div>
+
+            <div class="section-block">
+                <div class="section-header">
+                    <span class="section-title">Social Network</span>
+                </div>
+                <div class="following-list">
+                    ${followingHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    function switchKOL(index) {
+        // 更新侧边栏高亮
+        const items = document.querySelectorAll('.kol-item');
+        items.forEach(i => i.classList.remove('active'));
+        items[index].classList.add('active');
+        
+        // 渲染右侧内容
+        contentContainer.style.opacity = 0;
+        setTimeout(() => {
+            renderContent(index);
+            contentContainer.style.opacity = 1;
+        }, 150); // 简单的淡入淡出效果
+    }
+
+    // 初始化
+    renderSidebar();
+    renderContent(0);
+    
+    // 添加简单的 CSS 过渡
+    contentContainer.style.transition = "opacity 0.2s ease-in-out";
+
+</script>
+
+</body>
+</html>
