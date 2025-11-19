@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Social Galaxy | WeChat Visualization</title>
     
-    <script src="//unpkg.com/3d-force-graph"></script>
-    <script src="//unpkg.com/three"></script>
+    <script src="https://cdn.staticfile.net/d3/7.8.5/d3.min.js"></script>
+    <script src="https://cdn.staticfile.net/three.js/0.160.0/three.min.js"></script>
+    <script src="https://unpkg.com/3d-force-graph"></script>
     <style>
         body { margin: 0; padding: 0; overflow: hidden; background-color: #000000; font-family: "Segoe UI", sans-serif; }
         
@@ -16,10 +17,12 @@
         /* 左侧分析面板 */
         #profile-card {
             position: absolute; top: 20px; left: 20px; width: 320px;
-            background: rgba(15, 15, 20, 0.8); border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(12px); border-radius: 16px; padding: 24px;
+            background: rgba(15, 15, 20, 0.85); border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-radius: 16px; padding: 24px;
             color: #fff; transform: translateX(-120%); transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
             pointer-events: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            z-index: 10;
         }
         #profile-card.active { transform: translateX(0); }
 
@@ -39,27 +42,23 @@
         .kw-tag { font-size: 12px; padding: 4px 10px; border-radius: 4px; background: rgba(66, 153, 225, 0.2); color: #90cdf4; }
         
         /* 右上角图例 */
-        #legend { position: absolute; bottom: 30px; right: 30px; text-align: right; pointer-events: auto; }
+        #legend { position: absolute; bottom: 30px; right: 30px; text-align: right; pointer-events: auto; z-index: 10; }
         .legend-item { color: rgba(255,255,255,0.6); font-size: 12px; margin-bottom: 5px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
         .dot { width: 8px; height: 8px; border-radius: 50%; }
-
-        /* 底部时间轴模拟 */
-        #timeline {
-            position: absolute; bottom: 0; left: 0; width: 100%; height: 4px;
-            background: linear-gradient(90deg, #000, #444, #000);
-        }
 
         /* 加载字 */
         #loading {
             position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            color: #fff; letter-spacing: 2px; font-size: 14px; animation: pulse 2s infinite;
+            color: #00ffff; letter-spacing: 2px; font-size: 16px; font-weight: bold;
+            text-shadow: 0 0 10px #00ffff; pointer-events: none; z-index: 20;
+            animation: pulse 1.5s infinite;
         }
         @keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
     </style>
 </head>
 <body>
 
-    <div id="loading">CONSTRUCTING MEMORY UNIVERSE...</div>
+    <div id="loading">INITIALIZING GALAXY...</div>
     
     <div id="3d-graph"></div>
 
@@ -88,7 +87,7 @@
                 </div>
                 <div class="stat-item">
                     <span id="p-rank" class="stat-val">#99</span>
-                    <span class="stat-label">Intimacy Rank</span>
+                    <span class="stat-label">Intimacy</span>
                 </div>
             </div>
 
@@ -109,17 +108,12 @@
             <div class="legend-item">Work/Colleagues <span class="dot" style="background: #00ccff; box-shadow: 0 0 10px #00ccff;"></span></div>
             <div class="legend-item">Acquaintances <span class="dot" style="background: #aaaaaa;"></span></div>
         </div>
-        
-        <div id="timeline"></div>
     </div>
 
     <script>
-        // --- 1. 模拟数据生成器 (Mock Data Generator) ---
-        // 在真实场景中，这里的数据应来自 Python 脚本导出的 JSON
+        // --- 1. 模拟数据生成器 ---
+        const ME = { id: "ME", name: "ME", type: "star", val: 80 };
         
-        const ME = { id: "ME", name: "ME", type: "star", val: 100 };
-        
-        // 关键词库
         const KEYWORDS = {
             lover: ["晚安", "想你", "吃了吗", "笨蛋", "抱抱", "周末", "电影"],
             work: ["收到", "好的", "方案", "排期", "辛苦", "老板", "报销", "PPT"],
@@ -130,20 +124,17 @@
         function genNodes(count) {
             const nodes = [ME];
             const links = [];
-            const types = ['lover', 'friend', 'work', 'normal'];
             
             for (let i = 0; i < count; i++) {
-                // 随机生成属性
                 let type;
                 let msgCount;
-                let daysSinceContact; // 0 = today, 1000 = long ago
+                let daysSinceContact;
 
-                // 概率分布：少量核心，大量普通
                 const rand = Math.random();
-                if (rand > 0.98) { // 2% 核心/伴侣
+                if (rand > 0.98) { // 2% 伴侣/核心
                     type = 'lover';
                     msgCount = 20000 + Math.random() * 50000;
-                    daysSinceContact = Math.random() * 2; // 最近在聊
+                    daysSinceContact = Math.random() * 2;
                 } else if (rand > 0.85) { // 13% 密友
                     type = 'friend';
                     msgCount = 5000 + Math.random() * 10000;
@@ -151,36 +142,39 @@
                 } else if (rand > 0.70) { // 15% 同事
                     type = 'work';
                     msgCount = 1000 + Math.random() * 5000;
-                    daysSinceContact = Math.random() * 7; // 工作日天天聊
-                } else { // 70% 泛泛之交
+                    daysSinceContact = Math.random() * 7;
+                } else { // 70% 路人
                     type = 'normal';
                     msgCount = 10 + Math.random() * 500;
-                    daysSinceContact = 30 + Math.random() * 1000; // 很久没聊
+                    daysSinceContact = 30 + Math.random() * 1000;
                 }
 
                 const id = `user_${i}`;
-                
-                // 计算“物理”属性
-                // 亲密度越高 (daysSinceContact 越小, msgCount 越大)，连线越短
-                const distanceScore = (daysSinceContact * 2) + (100000 / msgCount); 
                 
                 nodes.push({
                     id: id,
                     name: `Contact ${i}`,
                     type: type,
-                    val: Math.log(msgCount) * 2, // 大小对数缩放
+                    val: Math.max(Math.log(msgCount) * 3, 2), // 球体大小
                     msgCount: Math.floor(msgCount),
                     daysSince: Math.floor(daysSinceContact),
                     firstMet: 2015 + Math.floor(Math.random() * 10),
-                    rank: i + 1, // 简化
                     avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${id}&backgroundColor=transparent`,
                     keywords: getRandomKeywords(type)
                 });
 
+                // 关键：设置连线距离
+                // 这里的 distance 只是数据属性，后面会在 d3Force 中用到
+                let dist = 100;
+                if(type === 'lover') dist = 50;
+                else if(type === 'friend') dist = 120;
+                else if(type === 'work') dist = 200;
+                else dist = 400 + Math.random() * 300;
+
                 links.push({
                     source: "ME",
                     target: id,
-                    distance: distanceScore // 这里的 distance 仅作为数据参考，实际力导向需要调整 strength
+                    distanceVal: dist
                 });
             }
             return { nodes, links };
@@ -188,104 +182,118 @@
 
         function getRandomKeywords(type) {
             const pool = KEYWORDS[type];
-            // 随机取 3-5 个
             return pool.sort(() => 0.5 - Math.random()).slice(0, 3 + Math.floor(Math.random()*3));
         }
 
-        const gData = genNodes(150); // 生成150个联系人
+        const gData = genNodes(150);
 
-        // --- 2. 3D 场景配置 ---
+        // --- 2. 3D 图谱初始化 ---
+        
+        // 确保 THREE 对象存在 (防止加载竞态)
+        const initGraph = () => {
+            if (typeof ForceGraph3D === 'undefined' || typeof THREE === 'undefined') {
+                setTimeout(initGraph, 100);
+                return;
+            }
 
-        const Graph = ForceGraph3D()
-            (document.getElementById('3d-graph'))
-            .graphData(gData)
-            .backgroundColor('#000000')
-            .showNavInfo(false)
-            
-            // 节点外观
-            .nodeThreeObject(node => {
-                if (node.id === 'ME') {
-                    // "我" 是恒星：发光球体
-                    const geometry = new THREE.SphereGeometry(node.val, 32, 32);
-                    const material = new THREE.MeshStandardMaterial({ 
-                        color: 0xffffff, 
-                        emissive: 0xffffff,
-                        emissiveIntensity: 2,
-                        roughness: 0.4
-                    });
-                    const mesh = new THREE.Mesh(geometry, material);
-                    
-                    // 添加光晕
-                    const light = new THREE.PointLight(0xffffff, 2, 300);
-                    mesh.add(light);
-                    return mesh;
-                } else {
-                    // 朋友是行星
-                    const color = getColor(node.type);
-                    const geometry = new THREE.SphereGeometry(node.val, 16, 16);
-                    const material = new THREE.MeshLambertMaterial({ 
-                        color: color, 
-                        transparent: true, 
-                        opacity: 0.9 
-                    });
-                    return new THREE.Mesh(geometry, material);
-                }
-            })
-            
-            // 连线 (引力线)
-            .linkColor(() => '#ffffff')
-            .linkWidth(link => {
-                // 消息越多，连线越粗
-                const target = gData.nodes.find(n => n.id === link.target.id || n.id === link.target);
-                return target ? Math.min(target.msgCount / 5000, 2) : 0.1; 
-            })
-            .linkOpacity(0.1) // 淡淡的连线
-            
-            // 物理力场配置 (关键：模拟轨道)
-            .d3Force('link', d3.forceLink().id(d => d.id).distance(link => {
-                // 根据前面计算的 distanceScore 设置物理距离
-                // 核心圈: 50, 疏远圈: 400+
-                const target = gData.nodes.find(n => n.id === link.target.id || n.id === link.target);
-                if(!target) return 100;
+            const Graph = ForceGraph3D()
+                (document.getElementById('3d-graph'))
+                .graphData(gData)
+                .backgroundColor('#000000')
+                .showNavInfo(false)
                 
-                // 简单算法：消息多且最近联系的，距离近
-                let dist = 100; 
-                if(target.type === 'lover') dist = 40;
-                else if(target.type === 'friend') dist = 100 + Math.random()*50;
-                else if(target.type === 'work') dist = 150 + Math.random()*50;
-                else dist = 300 + Math.random()*200;
+                // 自定义节点渲染
+                .nodeThreeObject(node => {
+                    if (node.id === 'ME') {
+                        // "我" 是发光恒星
+                        const geometry = new THREE.SphereGeometry(node.val, 32, 32);
+                        const material = new THREE.MeshStandardMaterial({ 
+                            color: 0xffffff, 
+                            emissive: 0xffffff,
+                            emissiveIntensity: 1.5,
+                            roughness: 0.4
+                        });
+                        const mesh = new THREE.Mesh(geometry, material);
+                        const light = new THREE.PointLight(0xffffff, 2, 300);
+                        mesh.add(light);
+                        return mesh;
+                    } else {
+                        // 朋友是行星
+                        const color = getColor(node.type);
+                        const geometry = new THREE.SphereGeometry(node.val, 16, 16);
+                        // 使用 Lambert 材质以获得更好的性能和光照感
+                        const material = new THREE.MeshLambertMaterial({ 
+                            color: color, 
+                            transparent: true, 
+                            opacity: 0.9
+                        });
+                        return new THREE.Mesh(geometry, material);
+                    }
+                })
                 
-                return dist;
-            }))
-            .d3Force('charge', d3.forceManyBody().strength(-100)) // 节点互斥，防止重叠
+                // 连线样式
+                .linkColor(() => '#ffffff')
+                .linkWidth(0.5)
+                .linkOpacity(0.1) // 淡淡的连线，不抢戏
+                
+                // 物理力场设置 (模拟轨道)
+                .d3Force('link', d3.forceLink().id(d => d.id).distance(d => d.distanceVal))
+                .d3Force('charge', d3.forceManyBody().strength(-120)) // 斥力，防止粘连
 
-            // 交互
-            .onNodeClick(node => {
-                if(node.id === 'ME') return;
+                // 交互事件
+                .onNodeClick(node => {
+                    if(node.id === 'ME') return;
 
-                // 1. 相机飞行
-                const distRatio = 1 + 60/Math.hypot(node.x, node.y, node.z);
-                Graph.cameraPosition(
-                    { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }, 
-                    node, 
-                    2000
-                );
+                    // 1. 运镜
+                    const distRatio = 1 + 60/Math.hypot(node.x, node.y, node.z);
+                    Graph.cameraPosition(
+                        { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }, 
+                        node, 
+                        2000
+                    );
 
-                // 2. 展示面板
-                showProfile(node);
-            })
-            .onBackgroundClick(() => {
-                document.getElementById('profile-card').classList.remove('active');
-            });
+                    // 2. 显示信息
+                    showProfile(node);
+                })
+                .onBackgroundClick(() => {
+                    document.getElementById('profile-card').classList.remove('active');
+                });
+                
+            // 添加星空背景
+            const scene = Graph.scene();
+            const starsGeometry = new THREE.BufferGeometry();
+            const starsCount = 1500;
+            const posArray = new Float32Array(starsCount * 3);
+            for(let i = 0; i < starsCount * 3; i++) {
+                posArray[i] = (Math.random() - 0.5) * 3000; 
+            }
+            starsGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const starsMaterial = new THREE.PointsMaterial({size: 2, color: 0x888888, transparent:true, opacity:0.8});
+            const starMesh = new THREE.Points(starsGeometry, starsMaterial);
+            scene.add(starMesh);
+
+            // 移除Loading
+            document.getElementById('loading').style.display = 'none';
+            
+            // 缓慢旋转星空动画
+            function animate() {
+                starMesh.rotation.y += 0.0003;
+                requestAnimationFrame(animate);
+            }
+            animate();
+        };
+
+        // 启动
+        initGraph();
 
         // --- 3. 辅助函数 ---
 
         function getColor(type) {
             switch(type) {
-                case 'lover': return 0xff0055; // 霓虹粉
-                case 'friend': return 0xffaa00; // 活力橙
-                case 'work': return 0x00ccff; // 科技蓝
-                default: return 0x555555; // 暗灰
+                case 'lover': return 0xff0055; // 粉红
+                case 'friend': return 0xffaa00; // 橙色
+                case 'work': return 0x00ccff; // 青蓝
+                default: return 0x555555; // 灰色
             }
         }
 
@@ -295,66 +303,32 @@
 
             document.getElementById('p-avatar').src = node.avatar;
             document.getElementById('p-name').innerText = node.name;
-            document.getElementById('p-type').innerText = node.type.toUpperCase();
-            document.getElementById('p-type').style.color = colorHex;
-            document.getElementById('p-type').style.borderColor = colorHex;
+            
+            const typeLabel = document.getElementById('p-type');
+            typeLabel.innerText = node.type.toUpperCase();
+            typeLabel.style.color = colorHex;
+            typeLabel.style.borderColor = colorHex;
             
             document.getElementById('p-msgs').innerText = node.msgCount.toLocaleString();
             document.getElementById('p-days').innerText = node.daysSince;
             document.getElementById('p-first').innerText = node.firstMet;
             
-            // 生成关键词标签
             const kwContainer = document.getElementById('p-keywords');
             kwContainer.innerHTML = '';
             node.keywords.forEach(kw => {
                 const span = document.createElement('span');
                 span.className = 'kw-tag';
                 span.innerText = kw;
-                span.style.backgroundColor = colorHex + '33'; // 20% opacity
+                span.style.backgroundColor = colorHex + '22'; 
                 span.style.color = colorHex;
                 kwContainer.appendChild(span);
             });
 
-            // 生成假语录
-            const quotes = [
-                "Remember that night?", 
-                "Let's catch up soon.", 
-                "Can you send the file?", 
-                "Hahahahaha", 
-                "[Sticker Sent]"
-            ];
+            const quotes = ["Remember that night?", "Let's catch up soon.", "Can you send the file?", "Hahahahaha", "[Sticker Sent]"];
             document.getElementById('p-quote').innerText = quotes[Math.floor(Math.random() * quotes.length)];
 
             card.classList.add('active');
         }
-
-        // --- 4. 氛围增强 ---
-        
-        // 移除 Loading
-        setTimeout(() => {
-            document.getElementById('loading').style.display = 'none';
-        }, 1500);
-
-        // 星空背景粒子
-        const scene = Graph.scene();
-        const starsGeometry = new THREE.BufferGeometry();
-        const starsCount = 2000;
-        const posArray = new Float32Array(starsCount * 3);
-        for(let i = 0; i < starsCount * 3; i++) {
-            posArray[i] = (Math.random() - 0.5) * 2000; // 散布在 2000x2000x2000 的空间
-        }
-        starsGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
-        const starsMaterial = new THREE.PointsMaterial({size: 2, color: 0xffffff, transparent: true, opacity: 0.8});
-        const starMesh = new THREE.Points(starsGeometry, starsMaterial);
-        scene.add(starMesh);
-
-        // 缓慢旋转星空
-        function animate() {
-            starMesh.rotation.y += 0.0005;
-            requestAnimationFrame(animate);
-        }
-        animate();
-
     </script>
 </body>
 </html>
